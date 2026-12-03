@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GUI_HVACv26</title>
+<style>
+:root{--paper:#e8edf1;--panel:#f6f8fa;--ink:#1d2830;--muted:#5d6b76;--line:#c9d3da;--a:#0b6e99;--sans:"Segoe UI",system-ui,Arial,sans-serif;--mono:ui-monospace,Consolas,monospace}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{font-family:var(--sans);color:var(--ink);background:var(--paper);display:flex;font-size:14px}
+aside{width:380px;min-width:380px;height:100%;overflow-y:auto;background:var(--panel);border-right:1px solid var(--line);padding:14px}
+main{flex:1;position:relative;min-width:0}#view{position:absolute;inset:0}
+h1{font-size:20px;margin:0}.sub{color:var(--muted);font-size:12.5px;margin:2px 0 12px}
+details{border:1px solid var(--line);border-radius:6px;background:#fff;margin-bottom:10px}
+summary{cursor:pointer;font-weight:600;padding:9px 12px}details[open]>summary{border-bottom:1px solid var(--line)}
+.body{padding:10px 12px 12px}
+button,.btn{font:inherit;background:#fff;border:1px solid #9fb0bb;border-radius:5px;padding:6px 10px;cursor:pointer;color:var(--ink)}
+button:hover{background:#eef3f6}.primary{background:var(--a);border-color:var(--a);color:#fff}.primary:hover{background:#095a7c}
+:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+.f{display:grid;grid-template-columns:130px 1fr;gap:6px 8px;align-items:center;margin-top:6px}
+.f label{color:var(--muted);font-size:12.5px}
+.v3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px}
+input[type=number],input[type=text],select{width:100%;font:13px var(--mono);padding:5px 6px;border:1px solid #9fb0bb;border-radius:4px;background:#fff;color:var(--ink)}
+.row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}input[type=file]{display:none}
+.stl{border:1px solid var(--line);border-radius:6px;padding:8px;margin-top:8px;background:var(--panel)}
+.stl h4{margin:0;display:flex;justify-content:space-between;font-size:13px}.stl h4 span{font:12px var(--mono);color:var(--muted)}
+.info{font:12px var(--mono);color:var(--muted);margin-top:6px;line-height:1.5}
+textarea{width:100%;height:300px;margin-top:8px;font:11.5px var(--mono);border:1px solid #9fb0bb;border-radius:4px;padding:6px}
+.hint{font-size:12px;color:var(--muted);margin-top:6px}
+input[type=color]{width:34px;height:28px;padding:0;border:1px solid #9fb0bb;border-radius:4px;background:#fff}
+#vbar{position:absolute;top:10px;right:12px;display:flex;gap:4px;background:rgba(246,248,250,.92);border:1px solid var(--line);border-radius:6px;padding:4px}
+#vbar button{padding:4px 8px;font:12px var(--mono)}#vbar button.on{background:var(--a);color:#fff;border-color:var(--a)}
+#legend{position:absolute;left:12px;bottom:12px;background:rgba(246,248,250,.92);border:1px solid var(--line);border-radius:5px;padding:6px 10px;font-size:12px;color:var(--muted);pointer-events:none;line-height:1.6}
+#legend i{display:inline-block;width:16px;border-top:3px solid;vertical-align:middle;margin-right:5px}#legend b{display:inline-block;width:10px;height:10px;border-radius:50%;background:#ffd400;border:1px solid #8a7300;margin-right:6px}
+@media(max-width:760px){body{flex-direction:column}aside{width:100%;min-width:0;height:55%}main{height:45%}}
+</style></head><body>
+<aside>
+<h1>GUI_HVACv26</h1>
+<p class="sub">Indoor HVAC case setup for OpenFOAM v2606 (buoyantSimpleFoam, snappyHexMesh). Output follows the tensorHVAC folder layout.</p>
+
+<details open><summary>1. Geometry (STL)</summary><div class="body">
+<div class="row"><label class="btn primary" tabindex="0">Import STL<input type="file" id="file" accept=".stl" multiple></label><button id="clr">Clear</button></div>
+<div class="f"><label>STL units</label><select id="units"><option value="1">metres</option><option value="0.01">centimetres</option><option value="0.001">millimetres</option></select></div>
+<div id="stls"></div><div class="hint">Each geometry becomes a patch named after its card. Rename it, assign it, and add refinement boxes per geometry. Drop files onto the view too.</div>
+</div></details>
+
+<details open><summary>2. Domain and blockMesh</summary><div class="body">
+<div id="dom"></div>
+<label style="display:flex;gap:6px;margin-top:8px"><input type="checkbox" id="grid" checked> Show blockMesh cell lines</label>
+<label style="display:flex;gap:6px;margin-top:6px"><input type="checkbox" id="orig" checked> Show origin axes (0, 0, 0)</label>
+<div class="row"><button class="primary" id="fit">Fit to geometry</button></div><div class="info" id="meshInfo"></div>
+</div></details>
+
+<details><summary>3. snappyHexMesh</summary><div class="body"><div id="snap"></div><div style="font-weight:600;margin-top:12px">Refinement boxes</div><div id="boxes"></div><div class="row"><button id="addBox">+ Add box</button></div><div class="hint">Each box becomes a searchableBox in geometry and an inside region in refinementRegions.</div></div></details>
+<details><summary>4. Fluid and turbulence</summary><div class="body"><div id="phys"></div></div></details>
+<details><summary>5. Boundary conditions</summary><div class="body"><div id="bc"></div></div></details>
+<details><summary>6. Run, solver and post-processing</summary><div class="body"><div id="run"></div></div></details>
+
+<details open><summary>7. Preview and download</summary><div class="body">
+<select id="pick"></select><textarea id="txt" readonly spellcheck="false"></textarea>
+<div class="row"><button id="cp">Copy file</button><button class="primary" id="zip">Download case (.zip)</button></div>
+</div></details>
+</aside>
+<main><div id="view"></div>
+<div id="vbar"><button id="vFit">Fit</button><button id="vProj">Persp</button><button id="vFree" title="Free trackball rotation">Free</button>
+<button data-v="1,0,0">+X</button><button data-v="-1,0,0">-X</button><button data-v="0,1,0">+Y</button><button data-v="0,-1,0">-Y</button><button data-v="0,0,1">+Z</button><button data-v="0,0,-1">-Z</button></div>
+<div id="legend"><i style="border-color:#0b6e99"></i>blockMesh domain and cell lines<br><b></b>locationInMesh<br>Left mouse rotate, middle zoom, right pan</div></main>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/TrackballControls.js"></script>
+<script>
+(()=>{
+const $=id=>document.getElementById(id), VER='v2606';
+const el=(t,a={},...k)=>{const e=Object.assign(document.createElement(t),a);k.forEach(x=>e.append(x));return e};
+const COL={adiabatic:0x8fa3b3,fixedT:0xd9a441,power:0xe0603a,inlet:0x2f8f5b,outlet:0xc0502f};
+const clean=s=>s.replace(/[^A-Za-z0-9_]/g,'_').replace(/^(\d)/,'_$1')||'patch',isW=r=>['adiabatic','fixedT','power'].includes(r);
+const BCS=[['adiabatic','wall · adiabatic'],['fixedT','wall · fixed T'],['power','wall · heat source'],['inlet','inlet · supply'],['outlet','outlet · return']];
+const distOf=o=>o.dist.split(/[,;]+/).map(s=>s.trim().split(/[:\s]+/).map(Number)).filter(p=>p.length===2&&p.every(Number.isFinite)).sort((a,b)=>a[0]-b[0]).map(p=>`(${p[0]} ${p[1]})`).join(' ');
+// ---------- state ----------
+const D={min:[0,0,0],max:[1,1,1],n:[20,20,20],pad:0.2,loc:[0.5,0.5,0.5],boxLevel:1};
+const SN={maxLocal:200000,maxGlobal:10000000,minRefCells:2,maxLoadUnb:0.1,nBetween:2,resolveAngle:2,snapTol:4,snapSolve:30,snapRelax:5,castellated:true,snap:true,layers:false,incAngle:150,nonOrtho:65,skew:4};
+const PH={turb:'kOmegaSST',gMag:9.81,gAxis:2,gDir:-1,nu:1.5e-5,mu:1e-5,Pr:0.7,Cp:1040,beta:3e-3,rho0:1,T0:300,Tint:300,p:101325,k:0.00135,omega:2600,eps:0.000082,Prt:0.85,wallInlet:1};
+const BC={wind:{U:[1,0,-0.2],T:302,k:0.003,omega:15,eps:0.003}};
+const RN={end:5000,dt:1,wint:1000,np:8,dec:[2,2,2],pRelax:0.4,UhRelax:0.3,tRelax:0.5,res:1e-8,nonOrth:2,Tmin:280,Tmax:310,UMax:10,limT:true,damp:true,age:true,comfort:true,clo:0.5,met:1.2,rh:60};
+const items=[],BX=[]; let scale=1,bxN=0;
+// ---------- viewer ----------
+const hx=r=>'#'+COL[r].toString(16).padStart(6,'0');
+const view=$('view'),R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.setClearColor(0xf3f6f8);view.appendChild(R.domElement);
+R.domElement.addEventListener('contextmenu',e=>e.preventDefault());
+const sc=new THREE.Scene(),pc=new THREE.PerspectiveCamera(45,1,0.01,10000),oc=new THREE.OrthographicCamera(-1,1,1,-1,0.01,10000);
+let cam=pc;pc.up.set(0,0,1);oc.up.set(0,0,1);pc.position.set(6,-6,4);
+const orb=new THREE.OrbitControls(pc,R.domElement);orb.enableDamping=true;orb.mouseButtons={LEFT:THREE.MOUSE.ROTATE,MIDDLE:THREE.MOUSE.DOLLY,RIGHT:THREE.MOUSE.PAN};
+const trk=new THREE.TrackballControls(pc,R.domElement);trk.rotateSpeed=2.5;trk.staticMoving=true;trk.enabled=false;let ctl=orb;
+sc.add(new THREE.HemisphereLight(0xffffff,0x8899aa,.9));const dl=new THREE.DirectionalLight(0xffffff,.6);dl.position.set(3,-4,6);sc.add(dl);
+const gg=new THREE.Group(),og=new THREE.Group(),bg=new THREE.Group();sc.add(gg,og,bg);
+// axes gizmo (top-left)
+const gs=new THREE.Scene(),gc=new THREE.OrthographicCamera(-1.9,1.9,1.9,-1.9,0.1,20);
+[['X',[1,0,0],0xd62f2f,'#d62f2f'],['Y',[0,1,0],0x2e9e44,'#2e9e44'],['Z',[0,0,1],0x1f5fd1,'#1f5fd1']].forEach(([l,d,c,css])=>{const dv=new THREE.Vector3(...d);
+ gs.add(new THREE.ArrowHelper(dv,new THREE.Vector3(),1.1,c,0.35,0.18));const cv=el('canvas',{width:64,height:64}),g=cv.getContext('2d');
+ g.font='700 46px system-ui,Arial';g.textAlign='center';g.textBaseline='middle';g.lineWidth=8;g.strokeStyle='#f3f6f8';g.strokeText(l,32,34);g.fillStyle=css;g.fillText(l,32,34);
+ const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),depthTest:false}));sp.position.copy(dv).multiplyScalar(1.55);sp.scale.setScalar(.65);gs.add(sp)});
+function draw(){const w=view.clientWidth,h=view.clientHeight;R.autoClear=false;R.setScissorTest(false);R.setViewport(0,0,w,h);R.clear();R.render(sc,cam);
+ const z=Math.min(116,Math.floor(Math.min(w,h)*.4)),m=10;gc.quaternion.copy(cam.quaternion);gc.position.set(0,0,6).applyQuaternion(cam.quaternion);
+ R.setViewport(m,h-z-m,z,z);R.setScissor(m,h-z-m,z,z);R.setScissorTest(true);R.clearDepth();R.render(gs,gc);R.setScissorTest(false)}
+function rs(){const w=view.clientWidth,h=Math.max(view.clientHeight,1),a=w/h;R.setSize(w,h);pc.aspect=a;pc.updateProjectionMatrix();oc.left=-oc.top*a;oc.right=oc.top*a;oc.updateProjectionMatrix();trk.handleResize()}
+new ResizeObserver(rs).observe(view);rs();(function L(){requestAnimationFrame(L);ctl.update();draw()})();
+function ortho(hh){const a=view.clientWidth/Math.max(view.clientHeight,1);oc.top=hh;oc.bottom=-hh;oc.right=hh*a;oc.left=-hh*a;oc.zoom=1}
+function frame(){const b=new THREE.Box3(new THREE.Vector3(...D.min),new THREE.Vector3(...D.max)),g=bbox();if(g){b.expandByPoint(new THREE.Vector3(...g.min));b.expandByPoint(new THREE.Vector3(...g.max))}
+ const c=b.getCenter(new THREE.Vector3()),r=b.getSize(new THREE.Vector3()).length()/2||1,dist=r/Math.sin(THREE.MathUtils.degToRad(pc.fov/2))*.9,dir=new THREE.Vector3(.7,-.9,.55).normalize();
+ cam.position.copy(c).addScaledVector(dir,dist);cam.near=dist/1000;cam.far=dist*20;if(cam===oc)ortho(r*1.15);cam.updateProjectionMatrix();ctl.target.copy(c);ctl.update()}
+function projection(o){if(o===(cam===oc))return;const t=ctl.target.clone(),from=cam,to=o?oc:pc,th=Math.tan(THREE.MathUtils.degToRad(pc.fov/2)),d=from.position.distanceTo(t)||5,dir=from.position.clone().sub(t).normalize();
+ let nd=d;if(o)ortho(d*th);else nd=oc.top/oc.zoom/th;to.position.copy(t).addScaledVector(dir,nd);to.quaternion.copy(from.quaternion);to.up.copy(from.up);to.near=nd/1000;to.far=nd*100;to.updateProjectionMatrix();
+ cam=to;orb.object=to;trk.object=to;ctl.target.copy(t);ctl.update();$('vProj').textContent=o?'Ortho':'Persp'}
+function look(d){const t=ctl.target,dist=cam.position.distanceTo(t),dv=new THREE.Vector3(...d,0).normalize();if(!d[0]&&!d[1])dv.set(0,-.001,d[2]).normalize();
+ cam.up.set(0,0,1);cam.position.copy(t).addScaledVector(dv,dist);cam.lookAt(t);ctl.update()}
+function free(on){const t=ctl.target.clone();ctl.enabled=false;ctl=on?trk:orb;ctl.target.copy(t);if(!on){cam.up.set(0,0,1);cam.lookAt(t)}ctl.enabled=true;ctl.update();$('vFree').classList.toggle('on',on)}
+$('vFit').onclick=frame;$('vProj').onclick=()=>projection(cam!==oc);$('vFree').onclick=()=>free(ctl===orb);
+document.querySelectorAll('#vbar [data-v]').forEach(b=>b.onclick=()=>look(b.dataset.v.split(',').map(Number)));
+// ---------- STL ----------
+function parse(buf){const dv=new DataView(buf);if(buf.byteLength>=84){const n=dv.getUint32(80,true);if(84+n*50===buf.byteLength){const p=new Float32Array(n*9);let o=84,q=0;
+ for(let i=0;i<n;i++){o+=12;for(let k=0;k<9;k++,o+=4)p[q++]=dv.getFloat32(o,true);o+=2}return p}}
+ const re=/vertex\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)/g,t=new TextDecoder().decode(buf),o=[];let m;while(m=re.exec(t))o.push(+m[1],+m[2],+m[3]);
+ if(!o.length||o.length%9)throw Error('Not a valid STL');return new Float32Array(o)}
+function guessRole(n){n=n.toLowerCase();return /inlet|supply|diffuser/.test(n)?'inlet':/outlet|return|exhaust/.test(n)?'outlet':'adiabatic'}
+async function load(files){for(const f of files){try{const p=parse(await f.arrayBuffer()),g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(p,3));g.computeVertexNormals();
+ const fb=f.name.replace(/\.stl$/i,'').toLowerCase().replace(/[^a-z0-9_-]/g,'-'),it={name:clean(fb),file:fb,p,bc:guessRole(f.name),U:[0,-0.4,0.8],Ti:293.15,Tv:305,Q:100,dist:'',grp:'',nl:0,lmin:2,lmax:3,fl:2,mesh:new THREE.Mesh(g,new THREE.MeshStandardMaterial({side:THREE.DoubleSide,roughness:.75}))};
+ it.color=hx(it.bc);gg.add(it.mesh);items.push(it)}catch(e){alert(f.name+': '+e.message)}}applyScale();if(items.length&&!D.fitted){fit()}stlUI();gen()}
+function applyScale(){scale=+$('units').value;items.forEach(i=>{const m=i.mesh,w=/wall|ceil|floor|roof/i.test(i.name);m.scale.setScalar(scale);m.visible=i.show!==false;m.material.color.set(i.color);m.material.transparent=w;m.material.opacity=w?.35:1;m.material.needsUpdate=true})}
+function bbox(){if(!items.length)return null;const b=new THREE.Box3();items.forEach(i=>b.union(new THREE.Box3().setFromObject(i.mesh)));return{min:b.min.toArray(),max:b.max.toArray()}}
+function fit(){const b=bbox();if(!b)return;const pd=D.pad;D.min=b.min.map(v=>+(v-pd).toFixed(4));D.max=b.max.map(v=>+(v+pd).toFixed(4));
+ D.loc=[0,1,2].map(i=>+((D.min[i]+D.max[i])/2).toFixed(4));D.fitted=1;domUI();boxDraw();frame()}
+function originDraw(){if(!$('orig').checked)return;const sz=Math.max(...D.max.map((m,i)=>m-D.min[i])),L=isFinite(sz)&&sz>0?sz*.25:1,o=new THREE.Vector3();
+ [[[1,0,0],0xd62f2f],[[0,1,0],0x2e9e44],[[0,0,1],0x1f5fd1]].forEach(([d,c])=>{const a=new THREE.ArrowHelper(new THREE.Vector3(...d),o,L,c,L*.14,L*.06);
+  a.traverse(n=>{if(n.material){n.material.depthTest=false;n.renderOrder=9}});a.line.material.linewidth=2;og.add(a)});
+ const m=new THREE.Mesh(new THREE.SphereGeometry(L*.04,16,12),new THREE.MeshBasicMaterial({color:0x111111,depthTest:false}));m.renderOrder=9;og.add(m);
+ const cv=el('canvas',{width:160,height:48}),g=cv.getContext('2d');g.font='600 28px ui-monospace,Consolas,monospace';g.textAlign='center';g.textBaseline='middle';g.lineWidth=6;g.strokeStyle='#f3f6f8';g.strokeText('0, 0, 0',80,26);g.fillStyle='#111';g.fillText('0, 0, 0',80,26);
+ const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),depthTest:false}));sp.scale.set(L*.5,L*.15,1);sp.position.set(-L*.2,-L*.2,-L*.1);sp.renderOrder=9;og.add(sp)}
+function boxDraw(){og.clear();originDraw();const[x0,y0,z0]=D.min,[x1,y1,z1]=D.max,[nx,ny,nz]=D.n;if(![...D.min,...D.max].every(isFinite)||D.max.some((m,i)=>m<=D.min[i])||D.n.some(n=>!(n>=1))){$('meshInfo').textContent='Each max must exceed its min and cell counts must be 1 or more.';return}
+ og.add(new THREE.Box3Helper(new THREE.Box3(new THREE.Vector3(x0,y0,z0),new THREE.Vector3(x1,y1,z1)),0x0b6e99));
+ if($('grid').checked){const P=[],seg=(a,b)=>P.push(...a,...b),ln=(a,b,n,i)=>a+(b-a)*i/n,st=n=>Math.max(1,Math.ceil(n/200)),sx=st(nx),sy=st(ny),sz=st(nz);
+  for(const z of[z0,z1]){for(let i=0;i<=nx;i+=sx){const x=ln(x0,x1,nx,i);seg([x,y0,z],[x,y1,z])}for(let j=0;j<=ny;j+=sy){const y=ln(y0,y1,ny,j);seg([x0,y,z],[x1,y,z])}}
+  for(const y of[y0,y1]){for(let i=0;i<=nx;i+=sx){const x=ln(x0,x1,nx,i);seg([x,y,z0],[x,y,z1])}for(let k=0;k<=nz;k+=sz){const z=ln(z0,z1,nz,k);seg([x0,y,z],[x1,y,z])}}
+  for(const x of[x0,x1]){for(let j=0;j<=ny;j+=sy){const y=ln(y0,y1,ny,j);seg([x,y,z0],[x,y,z1])}for(let k=0;k<=nz;k+=sz){const z=ln(z0,z1,nz,k);seg([x,y0,z],[x,y1,z])}}
+  const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(P,3));og.add(new THREE.LineSegments(lg,new THREE.LineBasicMaterial({color:0x0b6e99,transparent:true,opacity:.28})))}
+ const s=[x1-x0,y1-y0,z1-z0],m=new THREE.Mesh(new THREE.SphereGeometry(Math.max(...s)*.012,20,14),new THREE.MeshBasicMaterial({color:0xffd400,depthTest:false}));m.position.set(...D.loc);m.renderOrder=10;og.add(m);
+ const cs=s.map((v,i)=>v/D.n[i]);$('meshInfo').textContent=`Cell size ${cs.map(v=>v.toFixed(3)).join(' x ')} m | ${(nx*ny*nz).toLocaleString()} base cells (yellow sphere = locationInMesh)`}
+// ---------- refinement boxes ----------
+function bxDraw(){bg.clear();BX.forEach(b=>{if(!b.show||b.max.some((m,i)=>!(m>b.min[i])))return;bg.add(new THREE.Box3Helper(new THREE.Box3(new THREE.Vector3(...b.min),new THREE.Vector3(...b.max)),0x8a4fbf));
+ const s=b.max.map((m,i)=>m-b.min[i]),m=new THREE.Mesh(new THREE.BoxGeometry(...s),new THREE.MeshBasicMaterial({color:0x8a4fbf,transparent:true,opacity:.08,depthWrite:false}));m.position.set(...b.min.map((v,i)=>v+s[i]/2));bg.add(m)})}
+function bxUI(){const h=$('boxes');h.innerHTML='';BX.forEach((b,ix)=>{const d=el('div',{className:'stl'}),x=el('button',{textContent:'x',title:'Remove'});x.onclick=()=>{BX.splice(ix,1);bxUI();bxDraw();gen()};
+ const sh=el('input',{type:'checkbox',checked:b.show});sh.onchange=()=>{b.show=sh.checked;bxDraw()};
+ d.append(el('h4',{},b.name,x));const cb=()=>{bxDraw();gen()};
+ [['Show',sh],['min x y z',vec(b,'min',cb)],['max x y z',vec(b,'max',cb)],['Level',num(b,'level')]].forEach(([l,w])=>d.append(el('div',{className:'f'},el('label',{textContent:l}),w)));h.append(d)})}
+$('addBox').onclick=()=>{const c=[0,1,2].map(i=>(D.min[i]+D.max[i])/2),h=[0,1,2].map(i=>(D.max[i]-D.min[i])*.15);
+ BX.push({name:'refBox_'+(++bxN),min:c.map((v,i)=>+(v-h[i]).toFixed(4)),max:c.map((v,i)=>+(v+h[i]).toFixed(4)),level:2,show:true});bxUI();bxDraw();gen()};
+// ---------- form helpers ----------
+function num(o,k,cb){const i=el('input',{type:'number',step:'any',value:o[k]});i.oninput=()=>{if(i.value!==''){o[k]=+i.value;(cb||gen)()}};return i}
+function vec(o,k,cb){const w=el('div',{className:'v3'});[0,1,2].forEach(j=>{const i=el('input',{type:'number',step:'any',value:o[k][j]});i.oninput=()=>{if(i.value!==''){o[k][j]=+i.value;(cb||gen)()}};w.append(i)});return w}
+function sel(o,k,opts,cb){const s=el('select');opts.forEach(x=>s.append(el('option',{value:x,textContent:x,selected:x===o[k]})));s.onchange=()=>{o[k]=s.value;(cb||gen)()};return s}
+function chk(o,k){const i=el('input',{type:'checkbox',checked:o[k]});i.onchange=()=>{o[k]=i.checked;gen()};return i}
+function rows(host,list){host.innerHTML='';const f=el('div');list.forEach(([l,w])=>{f.append(el('div',{className:'f'},el('label',{textContent:l}),w))});host.append(f)}
+function domUI(){rows($('dom'),[['min x y z',vec(D,'min',()=>{boxDraw();gen()})],['max x y z',vec(D,'max',()=>{boxDraw();gen()})],['cells nx ny nz',vec(D,'n',()=>{boxDraw();gen()})],
+ ['fit padding (m)',num(D,'pad')],['locationInMesh',vec(D,'loc',()=>{boxDraw();gen()})]]);boxDraw()}
+function txt(o,k,ph){const i=el('input',{type:'text',value:o[k],placeholder:ph});i.oninput=()=>{o[k]=i.value;gen()};return i}
+const r4=x=>+x.toFixed(4),pinfo=it=>`${it.file}.stl | ${it.p.length/9} triangles | patch ${names().find(n=>n.it===it).n}`;
+function addItemBox(it){const b=new THREE.Box3().setFromObject(it.mesh),m=b.getSize(new THREE.Vector3()).multiplyScalar(.1),base=names().find(n=>n.it===it).n;let nm=base+'_box',i=2;while(BX.some(x=>x.name===nm))nm=base+'_box'+i++;
+ BX.push({name:nm,min:[b.min.x-m.x,b.min.y-m.y,b.min.z-m.z].map(r4),max:[b.max.x+m.x,b.max.y+m.y,b.max.z+m.z].map(r4),level:3,show:true});bxUI();bxDraw();gen()}
+function stlUI(){const h=$('stls');h.innerHTML='';items.forEach((it,ix)=>{const d=el('div',{className:'stl'}),inf=el('div',{className:'info'}),rw=(l,w)=>d.append(el('div',{className:'f'},el('label',{textContent:l}),w));
+ const col=el('input',{type:'color',value:it.color});col.oninput=()=>{it.color=col.value;it.custom=1;applyScale()};
+ const nin=el('input',{type:'text',value:it.name,title:'Patch name'});nin.oninput=()=>{it.name=nin.value;applyScale();gen();inf.textContent=pinfo(it)};nin.onchange=()=>{it.name=clean(nin.value);stlUI();gen()};
+ const sh=el('input',{type:'checkbox',checked:it.show!==false});sh.onchange=()=>{it.show=sh.checked;applyScale()};
+ const x=el('button',{textContent:'x',title:'Remove'});x.onclick=()=>{gg.remove(it.mesh);items.splice(ix,1);applyScale();stlUI();gen()};
+ d.append(el('div',{style:'display:flex;gap:6px;align-items:center'},col,nin,el('label',{style:'display:flex;gap:4px;white-space:nowrap'},sh,'show'),x));
+ const bs=el('select');BCS.forEach(([v,l])=>bs.append(el('option',{value:v,textContent:l,selected:v===it.bc})));bs.onchange=()=>{it.bc=bs.value;if(!it.custom)it.color=hx(it.bc);applyScale();stlUI();gen()};rw('Assign as',bs);
+ if(it.bc==='fixedT')rw('T (K)',num(it,'Tv'));if(it.bc==='power')rw('Q (W)',num(it,'Q'));if(it.bc==='inlet'){rw('Supply U (m/s)',vec(it,'U'));rw('T (K)',num(it,'Ti'))}
+ const lv=el('div',{className:'v3'}),ab=el('button',{textContent:'+ box',title:'Create a refinement box around this geometry'});ab.onclick=()=>addItemBox(it);lv.append(num(it,'lmin'),num(it,'lmax'),ab);rw('Surface level',lv);
+ rw('distance:level',txt(it,'dist','0.1:3, 0.3:2'));rw('Patch group',txt(it,'grp','optional, e.g. furniture'));
+ const ed=el('div',{className:'v3'});ed.append(num(it,'fl'),el('span',{textContent:'layers',style:'text-align:right;color:#5d6b76;align-self:center'}),num(it,'nl'));rw('Edge level',ed);
+ inf.textContent=pinfo(it);d.append(inf);h.append(d)})}
+function snapUI(){rows($('snap'),[['castellatedMesh',chk(SN,'castellated')],['snap',chk(SN,'snap')],['addLayers',chk(SN,'layers')],['maxLocalCells',num(SN,'maxLocal')],['maxGlobalCells',num(SN,'maxGlobal')],['minRefinementCells',num(SN,'minRefCells')],
+ ['nCellsBetweenLevels',num(SN,'nBetween')],['resolveFeatureAngle',num(SN,'resolveAngle')],['includedAngle (eMesh)',num(SN,'incAngle')],['snap tolerance',num(SN,'snapTol')],['snap nSolveIter',num(SN,'snapSolve')],['maxNonOrtho',num(SN,'nonOrtho')],['maxInternalSkewness',num(SN,'skew')]])}
+const gvec=()=>[0,1,2].map(i=>i===PH.gAxis?PH.gDir*PH.gMag:0);
+function gAxisW(){const w=el('div'),r=el('div',{style:'display:flex;gap:14px'}),out=el('div',{className:'info'}),cbs=[],up=()=>{out.textContent='g = ('+gvec().join(' ')+') m/s2'};
+ ['X','Y','Z'].forEach((a,i)=>{const c=el('input',{type:'checkbox',checked:PH.gAxis===i}),l=el('label',{style:'display:flex;gap:4px;align-items:center;color:inherit;font-size:13px'},c,a);
+  c.onchange=()=>{PH.gAxis=i;cbs.forEach((x,j)=>x.checked=j===i);up();gen()};cbs.push(c);r.append(l)});up();w.append(r,out);w._up=up;gAxisW.up=up;return w}
+function sel2(){const s=el('select');[['-1','negative (-)'],['1','positive (+)']].forEach(([v,t])=>s.append(el('option',{value:v,textContent:t,selected:+v===PH.gDir})));s.onchange=()=>{PH.gDir=+s.value;gAxisW.up&&gAxisW.up();gen()};return s}
+function physUI(){rows($('phys'),[['Turbulence model',sel(PH,'turb',['kOmegaSST','kEpsilon','realizableKE','RNGkEpsilon','kOmega'])],['g magnitude (m/s2)',num(PH,'gMag',()=>{gAxisW.up&&gAxisW.up();gen()})],['g axis',gAxisW()],['g direction',sel2()],['Reference T0 (K)',num(PH,'T0')],['Initial T (K)',num(PH,'Tint')],['Pressure (Pa)',num(PH,'p')],
+ ['mu (Pa.s)',num(PH,'mu')],['nu (m2/s)',num(PH,'nu')],['Pr',num(PH,'Pr')],['Cp (J/kg.K)',num(PH,'Cp')],['beta (1/K)',num(PH,'beta')],['rho0 (kg/m3)',num(PH,'rho0')],
+ ['Initial k',num(PH,'k')],['Initial omega',num(PH,'omega')],['Initial epsilon',num(PH,'eps')],['Prt (wall)',num(PH,'Prt')]])}
+function bcUI(){rows($('bc'),[['Wind U inletValue',vec(BC.wind,'U')],['Wind T (K)',num(BC.wind,'T')]]);
+ $('bc').append(el('div',{className:'hint',textContent:'Supply velocity and T, wall T and heat source Q are set on each geometry card. "wind" is the blockMesh default open boundary.'}))}
+function runUI(){rows($('run'),[['endTime',num(RN,'end')],['deltaT',num(RN,'dt')],['writeInterval',num(RN,'wint')],['MPI processes',num(RN,'np')],['decompose n (x y z)',vec(RN,'dec')],
+ ['p_rgh relax',num(RN,'pRelax')],['U, h relax',num(RN,'UhRelax')],['turbulence relax',num(RN,'tRelax')],['residual target',num(RN,'res')],['nNonOrthCorrectors',num(RN,'nonOrth')],
+ ['limitTemperature',chk(RN,'limT')],['T min / max (K)',(()=>{const w=el('div',{className:'v3'});w.append(num(RN,'Tmin'),num(RN,'Tmax'));return w})()],['velocity damping',chk(RN,'damp')],['UMax (m/s)',num(RN,'UMax')],
+ ['Mean age of air',chk(RN,'age')],['Thermal comfort (PMV/PPD)',chk(RN,'comfort')],['clothing (clo)',num(RN,'clo')],['metabolic rate (met)',num(RN,'met')],['rel. humidity (%)',num(RN,'rh')]])}
+// ---------- generators ----------
+const HDR=(cls,obj)=>`/*--------------------------------*- C++ -*----------------------------------*\\
+| =========                 |                                                 |
+| \\\\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\\\    /   O peration     | Version:  ${VER}                                 |
+|   \\\\  /    A nd           | Website:  www.openfoam.com                      |
+|    \\\\/     M anipulation  |                                                 |
+\\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       ${cls};
+    object      ${obj};
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+`;
+const v=a=>`(${a.join(' ')})`,B=(n,body)=>`    ${n}\n    {\n${body.split('\n').map(l=>'        '+l).join('\n')}\n    }\n`;
+function names(){const u=new Set(['wind']);return items.map(it=>{const b=clean(it.name);let n=b,i=2;while(u.has(n))n=b+'_'+i++;u.add(n);return{it,n}})}
+function field(obj,dims,internal,fn,cls='volScalarField'){let s=HDR(cls,obj)+`dimensions      ${dims};\n\ninternalField   ${internal};\n\nboundaryField\n{\n`;
+ names().forEach(({it,n})=>{s+=B(n,fn(it.bc,it))});s+=B('wind',fn('wind'));return s+'}\n'}
+const fx=(t,x)=>`type            ${t};\n${x}`;
+const wallFn=(r,t,x)=>isW(r)?fx(t,x+'value           $internalField;'):null;
+function gen(){const F={},nm=names(),T=PH.Tint;
+ F['Run']=`decomposePar\nmpirun -np ${RN.np} buoyantSimpleFoam -parallel\nreconstructPar\n`;
+ F['buildMesh']=`blockMesh\nsurfaceFeatureExtract\nsnappyHexMesh -overwrite\ncheckMesh\n`;
+ F['cleanResults']=`foamListTimes -rm\nrm -r processor*\nrm -r postProcessing\nrm *.foam\n`;
+ F['constant/thermophysicalProperties']=HDR('dictionary','thermophysicalProperties')+`thermoType
+{
+    type            heRhoThermo;
+    mixture         pureMixture;
+    transport       const;
+    thermo          hConst;
+    equationOfState Boussinesq;
+    specie          specie;
+    energy          sensibleEnthalpy;
+}
+
+mixture
+{
+    specie        { molWeight 28.9; }
+    equationOfState
+    {
+        rho0            ${PH.rho0};
+        T0              ${PH.T0};
+        beta            ${PH.beta};
+    }
+    thermodynamics { Cp ${PH.Cp}; Hf 0; }
+    transport      { mu ${PH.mu}; Pr ${PH.Pr}; }
+}
+`;
+ F['constant/transportProperties']=HDR('dictionary','transportProperties')+`transportModel  Newtonian;\n\nnu              [0 2 -1 0 0 0 0] ${PH.nu};\n`;
+ F['constant/turbulenceProperties']=HDR('dictionary','turbulenceProperties')+`simulationType RAS;\n\nRAS\n{\n    model      ${PH.turb};\n}\n`;
+ F['constant/g']=HDR('uniformDimensionedVectorField','g')+`dimensions      [0 1 -2 0 0 0 0];\nvalue           ${v(gvec())};\n`;
+ F['system/controlDict']=HDR('dictionary','controlDict')+`application     buoyantSimpleFoam;
+startFrom       latestTime;
+startTime       0;
+stopAt          endTime;
+endTime         ${RN.end};
+deltaT          ${RN.dt};
+writeControl    timeStep;
+writeInterval   ${RN.wint};
+purgeWrite      0;
+writeFormat     ascii;
+writePrecision  8;
+writeCompression off;
+timeFormat      general;
+timePrecision   6;
+runTimeModifiable false;
+
+functions
+{
+${RN.age?'    #include "FOage"\n':''}${RN.comfort?'    #include "FOcomfort"\n':''}}
+`;
+ const gr=['U','h','k','epsilon','omega','K'].map(x=>`    grad(${x})${' '.repeat(Math.max(1,14-x.length))}cellLimited Gauss linear 1;`).join('\n');
+ F['system/fvSchemes']=HDR('dictionary','fvSchemes')+`ddtSchemes\n{\n    default         steadyState;\n}\n\ngradSchemes\n{\n    default         Gauss linear;\n${gr}\n}\n
+divSchemes
+{
+    default                     none;
+    div(phi,U)                  bounded Gauss vanLeerV;
+    div(phi,h)                  bounded Gauss vanLeer;
+    div(phi,k)                  bounded Gauss upwind;
+    div(phi,epsilon)            bounded Gauss upwind;
+    div(phi,omega)              bounded Gauss upwind;
+    div(phi,K)                  bounded Gauss upwind;
+    div(phi,Ekp)                bounded Gauss upwind;
+    div(phi,age)                bounded Gauss upwind;
+    div(((rho*nuEff)*dev2(T(grad(U))))) Gauss linear;
+}
+
+laplacianSchemes\n{\n    default         Gauss linear corrected;\n}\n
+interpolationSchemes\n{\n    default         linear;\n}\n
+snGradSchemes\n{\n    default         orthogonal;\n}\n
+wallDist\n{\n    method meshWave;\n}\n`;
+ const sm=(s,t,r)=>`    solver          smoothSolver;\n    smoother        ${s};\n    nSweeps         2;\n    tolerance       ${t};\n    relTol          ${r};\n`;
+ F['system/fvSolution']=HDR('dictionary','fvSolution')+`solvers
+{
+    p_rgh
+    {
+        solver                  GAMG;
+        tolerance               1e-8;
+        relTol                  0.01;
+        smoother                GaussSeidel;
+        nPreSweeps              2;
+        nPostSweeps             2;
+        nFinestSweeps           2;
+        cacheAgglomeration      true;
+        agglomerator            faceAreaPair;
+        nCellsInCoarsestLevel   10;
+        mergeLevels             1;
+        maxCoarseLevels         10;
+        scaleCorrection         true;
+    }
+    U\n    {\n${sm('symGaussSeidel','1e-7',0.1)}    }
+    h\n    {\n${sm('symGaussSeidel','1e-7',0.1)}    }
+    "(k|epsilon|omega)"\n    {\n${sm('GaussSeidel','1e-7',0.1)}    }
+    age\n    {\n        $U;\n        relTol          0.001;\n    }
+}
+
+SIMPLE
+{
+    momentumPredictor          true;
+    consistent                 yes;
+    nNonOrthogonalCorrectors   ${RN.nonOrth};
+    pRefCell  0;
+    pRefValue 0;
+    residualControl
+    {
+        p_rgh           ${RN.res};
+        U               ${RN.res};
+        h               ${RN.res};
+        "(k|epsilon|omega)" ${RN.res};
+    }
+}
+
+relaxationFactors
+{
+    fields\n    {\n        p_rgh           ${RN.pRelax};\n    }
+    equations
+    {
+        U               ${RN.UhRelax};
+        h               ${RN.UhRelax};
+        "(k|epsilon|omega|R)" ${RN.tRelax};
+        age             1;
+    }
+}
+`;
+ F['system/decomposeParDict']=HDR('dictionary','decomposeParDict')+`numberOfSubdomains  ${RN.np};\nmethod          hierarchical;\n\ncoeffs\n{\n    n           ${v(RN.dec)};\n}\n`;
+ const a=D.min,b=D.max,vt=[[a[0],a[1],a[2]],[b[0],a[1],a[2]],[b[0],b[1],a[2]],[a[0],b[1],a[2]],[a[0],a[1],b[2]],[b[0],a[1],b[2]],[b[0],b[1],b[2]],[a[0],b[1],b[2]]];
+ F['system/blockMeshDict']=HDR('dictionary','blockMeshDict')+`scale    1;\n\nvertices\n(\n${vt.map((p,i)=>`    ${v(p)} //${i}`).join('\n')}\n);\n\nblocks\n(\n    hex (0 1 2 3 4 5 6 7) ${v(D.n)} simpleGrading (1 1 1)\n);\n\ndefaultPatch\n{\n    name    wind;\n    type    patch;\n}\n\nboundary\n(\n);\n`;
+ F['system/createPatchDict']=HDR('dictionary','createPatchDict')+`pointSync         false;\nwriteCyclicMatch  false;\n\npatches\n(\n${[...nm.filter(x=>x.it.bc==='inlet'||x.it.bc==='outlet').map(x=>x.n),'wind'].map(n=>`    {\n        name ${n};\n        patchInfo\n        {\n            type patch;\n        }\n        constructFrom set;\n        set ${n};\n    }\n`).join('')});\n`;
+ F['system/surfaceFeatureExtractDict']=HDR('dictionary','surfaceFeatureExtractDict')+nm.map(({it})=>`${it.file}.stl\n{\n    extractionMethod    extractFromSurface;\n    includedAngle       ${SN.incAngle};\n}\n`).join('\n');
+ F['system/snappyHexMeshDict']=HDR('dictionary','snappyHexMeshDict')+`castellatedMesh ${SN.castellated};\nsnap            ${SN.snap};\naddLayers       ${SN.layers};\n\ngeometry\n{\n${[...nm.map(({it,n})=>`    ${it.file}.stl { type triSurfaceMesh; name ${n}; }`),...BX.map(b=>`    ${b.name} { type searchableBox; min ${v(b.min)}; max ${v(b.max)}; }`)].join('\n')}\n}\n
+castellatedMeshControls
+{
+    maxLocalCells ${SN.maxLocal};
+    maxGlobalCells ${SN.maxGlobal};
+    minRefinementCells ${SN.minRefCells};
+    maxLoadUnbalance 0.10;
+    nCellsBetweenLevels ${SN.nBetween};
+    features
+    (
+${nm.filter(({it})=>it.fl>=0).map(({it})=>`        { file "${it.file}.eMesh"; level ${it.fl}; }`).join('\n')}
+    );
+    refinementSurfaces
+    {
+${nm.map(({it,n})=>`        ${n}        { level (${it.lmin} ${it.lmax}); patchInfo { type ${it.bc==='inlet'||it.bc==='outlet'?'patch':'wall'};${it.grp?` inGroups (${clean(it.grp)});`:''} } }`).join('\n')}
+    }
+    resolveFeatureAngle ${SN.resolveAngle};
+    refinementRegions
+    {
+${[...nm.filter(x=>distOf(x.it)).map(({it,n})=>`        ${n} { mode distance; levels (${distOf(it)}); }`),...BX.map(b=>`        ${b.name} { mode inside; levels ((1E15 ${b.level})); }`)].join('\n')}
+    }
+    locationInMesh ${v(D.loc)};
+    allowFreeStandingZoneFaces false;
+}
+
+snapControls
+{
+    nSmoothPatch 3;
+    tolerance ${SN.snapTol};
+    nSolveIter ${SN.snapSolve};
+    nRelaxIter ${SN.snapRelax};
+}
+
+addLayersControls
+{
+    relativeSizes true;
+    layers
+    {
+${nm.filter(x=>x.it.nl>0).map(({it,n})=>`        ${n} { nSurfaceLayers ${it.nl}; }`).join('\n')}
+    }
+    expansionRatio 1.0;
+    finalLayerThickness 0.3;
+    minThickness 0.1;
+    nGrow 0;
+    featureAngle 60;
+    nRelaxIter 3;
+    nSmoothSurfaceNormals 1;
+    nSmoothNormals 3;
+    nSmoothThickness 2;
+    maxFaceThicknessRatio 0.5;
+    maxThicknessToMedialRatio 0.3;
+    minMedialAxisAngle 90;
+    nBufferCellsNoExtrude 0;
+    nLayerIter 50;
+}
+
+meshQualityControls
+{
+    maxNonOrtho ${SN.nonOrtho};
+    maxBoundarySkewness 20;
+    maxInternalSkewness ${SN.skew};
+    maxConcave 80;
+    minFlatness 0.5;
+    minVol 1e-13;
+    minTetQuality 1e-30;
+    minArea -1;
+    minTwist 0.02;
+    minDeterminant 0.001;
+    minFaceWeight 0.02;
+    minVolRatio 0.01;
+    minTriangleTwist -1;
+    nSmoothScale 4;
+    errorReduction 0.75;
+}
+
+mergeTolerance 1E-6;
+`;
+ const fo=(t,extra)=>`{\n    type            ${t};\n    libs            (fieldFunctionObjects);\n${extra}    region          region0;\n    enabled         true;\n    log             true;\n    timeStart       0;\n    timeEnd         ${Math.max(RN.end,10000)};\n    executeControl  writeTime;\n    executeInterval -1;\n    writeControl    writeTime;\n    writeInterval   -1;\n}\n`;
+ F['system/FOage']=fo('age','    phi             phi;\n    rho             rho;\n    schemesField    age;\n    tolerance       1e-5;\n    nCorr           5;\n    diffusion       on;\n');
+ F['system/FOcomfort']=fo('comfort',`    clothing        ${RN.clo};\n    metabolicRate   ${RN.met};\n    extWork         0;\n    relHumidity     ${RN.rh};\n    pSat            0;\n    tolerance       0.0001;\n    maxClothIter    100;\n    meanVelocity    false;\n`);
+ F['system/fvOptions']=HDR('dictionary','fvOptions')+`limitTAir\n{\n    type       limitTemperature;\n    min        ${RN.Tmin};\n    max        ${RN.Tmax};\n    selectionMode all;\n    active      ${RN.limT?'yes':'no'};\n}\n\ndampVelocity\n{\n    type        velocityDampingConstraint;\n    active      ${RN.damp?'yes':'no'};\n    velocityDampingConstraintCoeffs\n    {\n        selectionMode all;\n        UMax ${RN.UMax};\n    }\n}\n`;
+ // 0/ fields
+ const tBC=(r,it)=>r==='fixedT'?fx('fixedValue',`value           uniform ${it.Tv};`):r==='power'?fx('externalWallHeatFluxTemperature',`mode            power;\nQ               ${it.Q};\nkappaMethod     fluidThermo;\nvalue           $internalField;`):'type            zeroGradient;';
+ F['0/U']=field('U','[0 1 -1 0 0 0 0]','uniform (0 0 0)',(r,it)=>r==='inlet'?fx('fixedValue',`value           uniform ${v(it.U)};`):r==='outlet'?fx('inletOutlet','inletValue      uniform (0 0 0);\nvalue           uniform (0 0 0);'):r==='wind'?fx('inletOutlet',`inletValue      uniform ${v(BC.wind.U)};\nvalue           uniform (0 0 0);`):'type            noSlip;','volVectorField');
+ F['0/T']=field('T','[0 0 0 1 0 0 0]',`uniform ${T}`,(r,it)=>r==='inlet'?fx('fixedValue',`value           uniform ${it.Ti};`):r==='outlet'?fx('inletOutlet',`inletValue      uniform ${T};\nvalue           uniform ${T};`):r==='wind'?fx('fixedValue',`value           uniform ${BC.wind.T};`):tBC(r,it));
+ F['0/p_rgh']=field('p_rgh','[1 -1 -2 0 0 0 0]',`uniform ${PH.p}`,r=>r==='outlet'||r==='wind'?fx('fixedValue','value           $internalField;'):fx('fixedFluxPressure','gradient        uniform 0;\nvalue           $internalField;'));
+ F['0/p']=field('p','[1 -1 -2 0 0 0 0]',`uniform ${PH.p}`,r=>r==='wind'?fx('freestreamPressure','freestreamValue $internalField;'):fx('calculated','value           $internalField;'));
+ const turb=(o,dims,iv,wf,wk)=>{F['0/'+o]=field(o,dims,'uniform '+iv,r=>r==='inlet'?fx('fixedValue','value           $internalField;'):r==='wind'?fx('fixedValue',`value           uniform ${BC.wind[wk]};`):r==='outlet'?'type            zeroGradient;':fx(wf,(wf==='epsilonWallFunction'?'Cmu             0.09;\nkappa           0.41;\nE               9.8;\n':'')+'value           $internalField;'))};
+ turb('k','[0 2 -2 0 0 0 0]',PH.k,'kqRWallFunction','k');turb('omega','[0 0 -1 0 0 0 0]',PH.omega,'omegaWallFunction','omega');turb('epsilon','[0 2 -3 0 0 0 0]',PH.eps,'epsilonWallFunction','eps');
+ F['0/nut']=field('nut','[0 2 -1 0 0 0 0]','uniform 0',r=>isW(r)?fx('nutkWallFunction','Cmu             0.09;\nkappa           0.41;\nE               9.8;\nvalue           $internalField;'):fx('calculated','value           $internalField;'));
+ F['0/alphat']=field('alphat','[1 -1 -1 0 0 0 0]','uniform 0',r=>isW(r)?fx('compressible::alphatWallFunction',`Prt             ${PH.Prt};\nvalue           $internalField;`):fx('calculated','value           $internalField;'));
+ gen.F=F;const p=$('pick'),cur=p.value;p.innerHTML='';Object.keys(F).forEach(k=>p.append(el('option',{value:k,textContent:k})));p.value=cur&&F[cur]?cur:'system/snappyHexMeshDict';$('txt').value=F[p.value]}
+$('pick').onchange=()=>$('txt').value=gen.F[$('pick').value];
+$('cp').onclick=()=>navigator.clipboard.writeText($('txt').value);
+// ---------- zip ----------
+function stlBin(it){const p=it.p,n=p.length/9,buf=new ArrayBuffer(84+50*n),dv=new DataView(buf);dv.setUint32(80,n,true);
+ for(let t=0,o=84;t<n;t++,o+=50){const g=k=>[p[t*9+k]*scale,p[t*9+k+1]*scale,p[t*9+k+2]*scale],A=g(0),B=g(3),C=g(6),u=B.map((x,i)=>x-A[i]),w=C.map((x,i)=>x-A[i]);
+ let nx=u[1]*w[2]-u[2]*w[1],ny=u[2]*w[0]-u[0]*w[2],nz=u[0]*w[1]-u[1]*w[0];const l=Math.hypot(nx,ny,nz)||1;[nx/l,ny/l,nz/l,...A,...B,...C].forEach((x,i)=>dv.setFloat32(o+4*i,x,true))}return new Uint8Array(buf)}
+function zip(files){const enc=new TextEncoder(),T=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;T[n]=c>>>0}
+ const crc=d=>{let c=-1;for(let i=0;i<d.length;i++)c=T[(c^d[i])&255]^(c>>>8);return(~c)>>>0},parts=[],cd=[];let off=0;
+ files.forEach(f=>{const nm=enc.encode(f.name),c=crc(f.data),L=f.data.length,h=new DataView(new ArrayBuffer(30));
+ h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint32(14,c,true);h.setUint32(18,L,true);h.setUint32(22,L,true);h.setUint16(26,nm.length,true);parts.push(h.buffer,nm,f.data);
+ const e=new DataView(new ArrayBuffer(46));e.setUint32(0,0x02014b50,true);e.setUint16(4,20,true);e.setUint16(6,20,true);e.setUint16(8,0x0800,true);e.setUint32(16,c,true);e.setUint32(20,L,true);e.setUint32(24,L,true);e.setUint16(28,nm.length,true);e.setUint32(42,off,true);e.setUint32(38,f.exec?0x81ED0000:0x81A40000,true);e.setUint16(4,0x031E,true);cd.push(e.buffer,nm);off+=30+nm.length+L});
+ const cl=cd.reduce((a,b)=>a+b.byteLength,0),en=new DataView(new ArrayBuffer(22));en.setUint32(0,0x06054b50,true);en.setUint16(8,files.length,true);en.setUint16(10,files.length,true);en.setUint32(12,cl,true);en.setUint32(16,off,true);
+ return new Blob([...parts,...cd,en.buffer],{type:'application/zip'})}
+$('zip').onclick=()=>{gen();const enc=new TextEncoder(),root='tensorHVAC/',files=Object.entries(gen.F).map(([k,t])=>({name:root+k,data:enc.encode(t),exec:/^(Run|buildMesh|cleanResults)$/.test(k)}));
+ items.forEach(it=>files.push({name:`${root}constant/triSurface/${it.file}.stl`,data:stlBin(it)}));
+ const a=el('a',{href:URL.createObjectURL(zip(files)),download:'tensorHVAC_v2606.zip'});document.body.append(a);a.click();a.remove()};
+// ---------- wire up ----------
+$('file').onchange=e=>load([...e.target.files]);$('units').onchange=()=>{applyScale();gen()};
+$('clr').onclick=()=>{items.splice(0).forEach(i=>gg.remove(i.mesh));stlUI();gen()};$('fit').onclick=fit;$('grid').onchange=boxDraw;$('orig').onchange=boxDraw;
+view.ondragover=e=>e.preventDefault();view.ondrop=e=>{e.preventDefault();load([...e.dataTransfer.files].filter(f=>/\.stl$/i.test(f.name)))};
+domUI();snapUI();physUI();bcUI();runUI();stlUI();gen();frame();free(true);
+})();
+</script></body></html>
